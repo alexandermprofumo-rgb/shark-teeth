@@ -95,7 +95,7 @@ These materials belong to the lab or the papers' publishers. Validation results 
 
 Anthropic’s Claude was used to audit the code for errors and suggest corrections. Gemini models are also used within the pipeline, as described above.
 
-AI assistance was also used in preparing the README.
+An earlier draft of this README was written with Claude; the current text was written by me.
 
 ## License
 
