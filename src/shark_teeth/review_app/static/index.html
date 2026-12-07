@@ -1,0 +1,1353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shark Teeth Review</title>
+<style>
+/* ── Reset & tokens ─────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:        #141414;
+  --surface:   #1e1e1e;
+  --surface2:  #272727;
+  --border:    #333;
+  --text:      #e0e0e0;
+  --text-dim:  #888;
+  --accent:    #e8a020;
+  --accent-dim:#9a6a14;
+  --green:     #4caf50;
+  --red:       #e05050;
+  --orange:    #ff9800;
+  --blue:      #4da6ff;
+  --radius:    6px;
+  --font:      ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --mono:      ui-monospace, monospace;
+}
+
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-size: 14px;
+}
+
+/* ── Top bar ────────────────────────────────────────────────────── */
+#topbar {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-shrink: 0;
+}
+#topbar h1 { font-size: 15px; font-weight: 600; color: var(--accent); letter-spacing: .03em; }
+#paper-select {
+  background: var(--surface2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 4px 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+#progress-text { color: var(--text-dim); font-size: 13px; margin-left: auto; }
+#progress-bar-wrap { width: 120px; height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
+#progress-bar { height: 100%; background: var(--accent); transition: width .3s; border-radius: 3px; }
+#shortcut-btn {
+  background: none; border: 1px solid var(--border); color: var(--text-dim);
+  border-radius: var(--radius); padding: 3px 8px; cursor: pointer; font-size: 12px;
+}
+#shortcut-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ── Worker status / new-paper badge ────────────────────────────────── */
+#worker-status { font-size: 12px; color: var(--text-dim); }
+#new-papers-badge {
+  display: none; background: var(--accent); color: #000;
+  border-radius: 10px; padding: 2px 8px; font-size: 11px;
+  font-weight: 700; cursor: pointer; letter-spacing: .03em;
+  animation: pulse 2s infinite;
+}
+#new-papers-badge.visible { display: inline-block; }
+@keyframes pulse {
+  0%, 100% { opacity: 1; } 50% { opacity: .7; }
+}
+
+/* ── Main content area ──────────────────────────────────────────── */
+#main {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 45fr 28fr 27fr;
+  gap: 1px;
+  background: var(--border);
+  overflow: hidden;
+  min-height: 0;
+}
+.panel {
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.panel-header {
+  background: var(--surface2);
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-dim);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.panel-body { flex: 1; overflow: auto; padding: 10px; min-height: 0; }
+
+/* ── Plate panel ────────────────────────────────────────────────── */
+#plate-wrap {
+  position: relative;
+  display: inline-block;
+  cursor: crosshair;
+  user-select: none;
+}
+#plate-img { display: block; max-width: 100%; height: auto; }
+#plate-wrap.pdf-mode { cursor: default; }
+#plate-canvas {
+  position: absolute;
+  top: 0; left: 0;
+  pointer-events: none; /* set by JS to auto during bbox draw */
+}
+.toggle-btn {
+  background: var(--surface2); border: 1px solid var(--border);
+  color: var(--text); border-radius: var(--radius); padding: 3px 8px;
+  cursor: pointer; font-size: 11px; margin-left: auto;
+}
+.toggle-btn:hover, .toggle-btn.active { border-color: var(--accent); color: var(--accent); }
+#bbox-hint { font-size: 11px; color: var(--text-dim); padding: 4px 0 0 0; }
+#gallery-head { font-size: 11px; color: var(--text-dim); padding: 10px 0 4px 0; border-top: 1px solid var(--border, #333); margin-top: 8px; }
+#plate-gallery { display: flex; flex-wrap: wrap; gap: 6px; }
+.plate-thumb { position: relative; width: 88px; cursor: pointer; border: 2px solid transparent; border-radius: 4px; overflow: hidden; background: #000; }
+.plate-thumb img { display: block; width: 100%; height: 66px; object-fit: contain; background: #111; }
+.plate-thumb .pt-label { font-size: 10px; line-height: 1.1; padding: 2px 3px; color: #ddd; background: rgba(0,0,0,0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plate-thumb.active { border-color: #4fc3f7; }
+.plate-thumb.expected { border-color: #6ac06a; }
+.plate-thumb.active.expected { border-color: #4fc3f7; box-shadow: 0 0 0 2px #6ac06a inset; }
+
+/* ── Crop panel ─────────────────────────────────────────────────── */
+#crop-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 4px;
+}
+#crop-img {
+  max-width: 100%;
+  max-height: 320px;
+  object-fit: contain;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  transition: transform .25s cubic-bezier(.4,0,.2,1);
+  background: #111;
+}
+.orient-controls {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.orient-btn {
+  background: var(--surface2); border: 1px solid var(--border);
+  color: var(--text); border-radius: var(--radius); padding: 5px 12px;
+  cursor: pointer; font-size: 12px; min-width: 70px; text-align: center;
+}
+.orient-btn:hover { border-color: var(--accent); color: var(--accent); }
+.orient-btn.active { border-color: var(--accent); background: var(--accent-dim); color: #fff; }
+#orient-summary { font-size: 11px; color: var(--text-dim); text-align: center; }
+#condition-badge {
+  font-size: 11px; padding: 2px 8px; border-radius: 10px;
+  font-weight: 600; letter-spacing: .04em;
+}
+
+/* ── Metadata panel ─────────────────────────────────────────────── */
+.meta-section { margin-bottom: 14px; }
+.meta-section h3 { font-size: 11px; font-weight: 600; color: var(--text-dim);
+  text-transform: uppercase; letter-spacing: .06em; margin-bottom: 6px;
+  border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+.field-row { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
+.field-row label { font-size: 11px; color: var(--text-dim); }
+.field-row input, .field-row select, .field-row textarea {
+  background: var(--surface2); border: 1px solid var(--border);
+  color: var(--text); border-radius: 3px; padding: 4px 6px; font-size: 12px;
+  font-family: var(--font); width: 100%;
+}
+.field-row input:focus, .field-row select:focus, .field-row textarea:focus {
+  outline: none; border-color: var(--accent);
+}
+.conf-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+  margin-left: 4px; vertical-align: middle; }
+.conf-high    { background: var(--green); }
+.conf-medium  { background: var(--orange); }
+.conf-low     { background: var(--red); }
+.conf-needs_review { background: var(--red); }
+
+/* Occurrence candidates */
+.occ-item {
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 4px; padding: 6px 8px; margin-bottom: 5px; cursor: pointer;
+  font-size: 11px;
+}
+.occ-item:hover, .occ-item.selected { border-color: var(--accent); background: var(--accent-dim); }
+.occ-score { font-weight: 600; color: var(--accent); }
+.occ-name  { color: var(--text); }
+.occ-detail{ color: var(--text-dim); }
+
+/* Supervisor banner */
+#supervisor-banner {
+  background: rgba(255,152,0,.12); border: 1px solid var(--orange);
+  border-radius: 4px; padding: 6px 10px; margin-bottom: 8px;
+  font-size: 12px; color: var(--orange);
+}
+#drawing-banner {
+  background: rgba(77,166,255,.1); border: 1px solid var(--blue);
+  border-radius: 4px; padding: 6px 10px; margin-bottom: 8px;
+  font-size: 12px; color: var(--blue);
+}
+
+/* ── Action bar ─────────────────────────────────────────────────── */
+#actionbar {
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.action-btn {
+  padding: 6px 14px; border-radius: var(--radius);
+  cursor: pointer; font-size: 13px; font-weight: 500;
+  border: 1px solid transparent; letter-spacing: .02em;
+}
+.action-btn:disabled { opacity: .4; cursor: not-allowed; }
+.btn-approve  { background: var(--green);  color: #fff; }
+.btn-exclude  { background: transparent;   color: var(--red);    border-color: var(--red); }
+.btn-sup      { background: transparent;   color: var(--orange); border-color: var(--orange); }
+.btn-nav      { background: var(--surface2); color: var(--text); border-color: var(--border); }
+.btn-nav:hover{ border-color: var(--accent); }
+.btn-approve:not(:disabled):hover { filter: brightness(1.1); }
+
+kbd {
+  font-family: var(--mono); font-size: 10px; background: var(--surface2);
+  border: 1px solid var(--border); border-radius: 3px;
+  padding: 1px 4px; color: var(--text-dim);
+}
+#status-text { margin-left: auto; font-size: 12px; color: var(--text-dim); }
+#status-badge {
+  display: inline-block; padding: 2px 8px; border-radius: 10px;
+  font-size: 11px; font-weight: 600; letter-spacing: .04em;
+}
+
+/* ── Empty / loading states ─────────────────────────────────────── */
+.empty-state {
+  display: flex; align-items: center; justify-content: center;
+  height: 100%; color: var(--text-dim); font-size: 13px; flex-direction: column; gap: 8px;
+}
+
+/* ── Keyboard help modal ────────────────────────────────────────── */
+#modal-overlay {
+  display: none; position: fixed; inset: 0;
+  background: rgba(0,0,0,.7); z-index: 100;
+  align-items: center; justify-content: center;
+}
+#modal-overlay.open { display: flex; }
+#modal-box {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 8px; padding: 24px; min-width: 360px; max-width: 480px;
+}
+#modal-box h2 { font-size: 15px; margin-bottom: 16px; color: var(--accent); }
+.shortcut-grid { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; align-items: center; }
+.shortcut-grid kbd { justify-self: end; }
+.shortcut-grid span { font-size: 12px; color: var(--text-dim); }
+#modal-close {
+  margin-top: 16px; width: 100%; padding: 8px; background: var(--surface2);
+  border: 1px solid var(--border); color: var(--text); border-radius: var(--radius);
+  cursor: pointer; font-size: 13px;
+}
+#modal-close:hover { border-color: var(--accent); }
+
+/* ── Toast notifications ────────────────────────────────────────── */
+#toast {
+  position: fixed; bottom: 60px; left: 50%; transform: translateX(-50%);
+  background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 20px; padding: 6px 16px; font-size: 12px;
+  color: var(--text); opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 50;
+}
+#toast.show { opacity: 1; }
+
+/* ── Results overlay ─────────────────────────────────────────────── */
+#results-overlay {
+  display: none; position: fixed; inset: 0;
+  background: var(--bg); z-index: 80;
+  flex-direction: column;
+}
+#results-overlay.open { display: flex; }
+#results-bar {
+  background: var(--surface); border-bottom: 1px solid var(--border);
+  padding: 8px 16px; display: flex; align-items: center; gap: 10px; flex-shrink: 0;
+}
+#results-bar h2 { font-size: 14px; font-weight: 600; color: var(--accent); margin-right: 8px; }
+#results-bar .filter-btn {
+  background: var(--surface2); border: 1px solid var(--border);
+  color: var(--text-dim); border-radius: var(--radius); padding: 3px 10px;
+  font-size: 12px; cursor: pointer;
+}
+#results-bar .filter-btn.active { border-color: var(--accent); color: var(--accent); }
+#results-bar .filter-btn:hover  { border-color: var(--accent); }
+#results-count { margin-left: auto; font-size: 12px; color: var(--text-dim); }
+#results-close {
+  background: none; border: 1px solid var(--border); color: var(--text-dim);
+  border-radius: var(--radius); padding: 3px 10px; cursor: pointer; font-size: 12px;
+}
+#results-close:hover { border-color: var(--red); color: var(--red); }
+#results-scroll { flex: 1; overflow: auto; }
+#results-table {
+  width: 100%; border-collapse: collapse; font-size: 12px; min-width: 900px;
+}
+#results-table thead th {
+  position: sticky; top: 0; background: var(--surface);
+  border-bottom: 1px solid var(--border); padding: 6px 10px;
+  text-align: left; font-weight: 600; color: var(--text-dim);
+  letter-spacing: .04em; white-space: nowrap; font-size: 11px;
+  cursor: pointer; user-select: none;
+}
+#results-table thead th:hover { color: var(--accent); }
+#results-table tbody tr { border-bottom: 1px solid var(--border); }
+#results-table tbody tr:hover { background: var(--surface2); }
+#results-table td { padding: 5px 10px; color: var(--text); white-space: nowrap; }
+#results-table td.wrap { white-space: normal; max-width: 240px; }
+.res-badge {
+  display: inline-block; padding: 1px 7px; border-radius: 10px;
+  font-size: 10px; font-weight: 600; letter-spacing: .04em;
+}
+.res-approved  { background: rgba(76,175,80,.18);  color: var(--green); }
+.res-excluded  { background: rgba(224,80,80,.15);   color: var(--red); }
+.res-supervisor{ background: rgba(255,152,0,.15);   color: var(--orange); }
+.res-pending   { background: rgba(136,136,136,.12); color: var(--text-dim); }
+</style>
+</head>
+<body>
+
+<!-- ── Top bar ──────────────────────────────────────────────────── -->
+<div id="topbar">
+  <h1>SHARK TEETH REVIEW</h1>
+  <select id="paper-select"><option value="">— select paper —</option></select>
+  <span id="progress-text">No paper selected</span>
+  <div id="progress-bar-wrap"><div id="progress-bar" style="width:0%"></div></div>
+  <span id="save-indicator" style="font-size:11px;color:var(--text-dim);opacity:0;transition:opacity .4s">saved</span>
+  <span id="worker-status"></span>
+  <span id="new-papers-badge" onclick="dismissNewPapers()"></span>
+  <button class="shortcut-btn" id="shortcut-btn" onclick="openModal()">? keys</button>
+  <button class="shortcut-btn" id="results-btn" onclick="showResults()">Results</button>
+</div>
+
+<!-- ── Main grid ─────────────────────────────────────────────────── -->
+<div id="main">
+
+  <!-- Left: plate -->
+  <div class="panel" id="plate-panel">
+    <div class="panel-header">
+      PLATE
+      <button class="toggle-btn" id="overlay-btn" onclick="toggleOverlay()">overlay on</button>
+      <button class="toggle-btn active" id="figures-btn" onclick="toggleFigures()">figures on</button>
+      <button class="toggle-btn" id="pdfpage-btn" onclick="togglePdfPage()" title="Show the full source PDF page (read the caption in context)">PDF page</button>
+      <button class="toggle-btn" id="draw-btn" onclick="toggleDraw()">draw bbox</button>
+    </div>
+    <div class="panel-body" id="plate-body">
+      <div class="empty-state" id="plate-empty">No tooth selected</div>
+      <div id="plate-content" style="display:none">
+        <div id="plate-wrap">
+          <img id="plate-img" alt="Plate">
+          <canvas id="plate-canvas"></canvas>
+        </div>
+        <p id="bbox-hint">Drag on plate to set a manual crop box, then click "Re-crop".</p>
+        <div id="gallery-head">All plates in this paper — click one to crop from a different figure:</div>
+        <div id="plate-gallery"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Centre: crop + orientation -->
+  <div class="panel" id="crop-panel">
+    <div class="panel-header">CROP &amp; ORIENTATION</div>
+    <div class="panel-body">
+      <div class="empty-state" id="crop-empty">No tooth selected</div>
+      <div id="crop-content" style="display:none">
+        <div id="crop-container">
+          <img id="crop-img" alt="Crop">
+          <div id="orient-summary">rotation 0° · no mirror</div>
+          <div class="orient-controls">
+            <button class="orient-btn" onclick="adjustRot(-90)" title="Rotate 90° CCW">↺ 90°</button>
+            <button class="orient-btn" onclick="adjustRot(-10)" title="Rotate 10° CCW">↺ 10°</button>
+            <button class="orient-btn" onclick="adjustRot(+10)" title="Rotate 10° CW">↻ 10°</button>
+            <button class="orient-btn" onclick="adjustRot(+90)" title="Rotate 90° CW">↻ 90°</button>
+            <button class="orient-btn" id="btn-mirror"  onclick="toggleMirror()" title="Flip horizontal">⇔ mirror</button>
+          </div>
+          <div id="condition-row"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right: metadata -->
+  <div class="panel" id="meta-panel">
+    <div class="panel-header">METADATA</div>
+    <div class="panel-body" id="meta-body">
+      <div class="empty-state" id="meta-empty">No tooth selected</div>
+      <div id="meta-content" style="display:none"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Action bar ────────────────────────────────────────────────── -->
+<div id="actionbar">
+  <button class="action-btn btn-nav"     id="btn-prev"    onclick="navPrev()">← <kbd>←</kbd></button>
+  <button class="action-btn btn-nav"     id="btn-next"    onclick="navNext()">→ <kbd>→</kbd></button>
+  <button class="action-btn btn-exclude" id="btn-exclude" onclick="doExclude()">Exclude <kbd>E</kbd></button>
+  <button class="action-btn btn-sup"     id="btn-sup"     onclick="doSupervisor()">Supervisor <kbd>S</kbd></button>
+  <button class="action-btn btn-nav"     id="btn-recrop"  onclick="doRecrop()" style="display:none">Re-crop</button>
+  <button class="action-btn btn-approve" id="btn-approve" onclick="doApprove()">Approve <kbd>↵</kbd></button>
+  <span id="status-text"></span>
+</div>
+
+<!-- ── Keyboard help modal ──────────────────────────────────────── -->
+<div id="modal-overlay" onclick="closeModal(event)">
+  <div id="modal-box">
+    <h2>Keyboard shortcuts</h2>
+    <div class="shortcut-grid">
+      <kbd>← →</kbd>   <span>Previous / next tooth</span>
+      <kbd>Enter</kbd> <span>Approve (writes final BMP)</span>
+      <kbd>E</kbd>     <span>Exclude</span>
+      <kbd>S</kbd>     <span>Flag / un-flag for supervisor</span>
+      <kbd>M</kbd>     <span>Toggle mirror</span>
+      <kbd>R</kbd>     <span>Rotate 90° CW</span>
+      <kbd>B</kbd>     <span>Toggle bbox overlay</span>
+      <kbd>D</kbd>     <span>Toggle draw-bbox mode</span>
+      <kbd>?</kbd>     <span>This help</span>
+      <kbd>Esc</kbd>   <span>Close modal / cancel draw</span>
+    </div>
+    <p style="margin-top:12px;font-size:11px;color:var(--text-dim)">
+      All field edits save automatically — the "saved" indicator confirms each write.<br>
+      To exit: close this browser tab. Your progress is preserved in the queue CSV.
+    </p>
+    <button id="modal-close" onclick="closeModal()">Close</button>
+  </div>
+</div>
+
+<!-- ── Results overlay ──────────────────────────────────────────── -->
+<div id="results-overlay">
+  <div id="results-bar">
+    <h2>RESULTS</h2>
+    <button class="filter-btn active" data-filter="all"        onclick="setFilter('all')">All</button>
+    <button class="filter-btn"        data-filter="approved"   onclick="setFilter('approved')">Approved</button>
+    <button class="filter-btn"        data-filter="pending"    onclick="setFilter('pending')">Pending</button>
+    <button class="filter-btn"        data-filter="supervisor" onclick="setFilter('supervisor')">Supervisor</button>
+    <button class="filter-btn"        data-filter="excluded"   onclick="setFilter('excluded')">Excluded</button>
+    <span id="results-count"></span>
+    <button id="results-close" onclick="hideResults()">✕ Close</button>
+  </div>
+  <div id="results-scroll">
+    <table id="results-table">
+      <thead>
+        <tr>
+          <th onclick="sortResults('Tooth_ID')">ID</th>
+          <th onclick="sortResults('meta_source_pdf')">Paper</th>
+          <th onclick="sortResults('Species')">Species</th>
+          <th onclick="sortResults('Figure')">Figure</th>
+          <th onclick="sortResults('View')">View</th>
+          <th onclick="sortResults('Jaw')">Jaw</th>
+          <th onclick="sortResults('Side')">Side</th>
+          <th onclick="sortResults('Position')">Position</th>
+          <th onclick="sortResults('Specimen')">Specimen</th>
+          <th onclick="sortResults('Reference')">Reference</th>
+          <th>Notes</th>
+          <th onclick="sortResults('_status')">Status</th>
+        </tr>
+      </thead>
+      <tbody id="results-tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ── Toast ────────────────────────────────────────────────────── -->
+<div id="toast"></div>
+
+<script>
+'use strict';
+
+// ── State ────────────────────────────────────────────────────────────────────
+const S = {
+  papers: [],
+  paperId: null,
+  teeth: [],       // summary list for current paper
+  idx: 0,          // index into teeth[]
+  tooth: null,     // full tooth data from server
+  rotation: 0,
+  mirror: false,
+  overlayOn: true,
+  showFigures: true, // draw every figure's box + number on the plate
+  pdfPageOn: false,  // show the full source PDF page instead of the plate
+  pdfPage: null,     // which source page is currently shown (for prev/next paging)
+  pdfBasePage: null, // the figure's own page (where the plate lives)
+  pdfNPages: null,   // total pages in the source PDF (bounds navigation)
+  plates: [],        // all plates in the paper (for the gallery picker)
+  platesPaper: null, // which paper S.plates was loaded for
+  activePlate: null, // plate path currently shown / cropped from
+  drawMode: false,
+  bbox: null,      // {x,y,w,h} in display coords
+  bboxStart: null,
+  bboxDrawing: false,
+};
+
+// ── DOM refs ─────────────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const paperSel  = $('paper-select');
+const progText  = $('progress-text');
+const progBar   = $('progress-bar');
+const plateImg  = $('plate-img');
+const plateCanvas = $('plate-canvas');
+const plateWrap = $('plate-wrap');
+const cropImg   = $('crop-img');
+const orientSum = $('orient-summary');
+const metaBody  = $('meta-body');
+const statusText= $('status-text');
+
+// ── Toast ─────────────────────────────────────────────────────────────────────
+let toastTimer;
+function toast(msg, ms=2000) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+}
+
+// ── Modal ─────────────────────────────────────────────────────────────────────
+function openModal()  { $('modal-overlay').classList.add('open'); }
+function closeModal(e) {
+  if (!e || e.target === $('modal-overlay') || e.currentTarget.id === 'modal-close')
+    $('modal-overlay').classList.remove('open');
+}
+
+// Python-style "True"/"False" — the queue stores booleans as Python bool-strings
+// everywhere else; JS's String(bool) is lowercase and (without the matching
+// backend fix) silently fails the strict ===true / ==='True' checks on read.
+function pyBool(v) { return v ? 'True' : 'False'; }
+
+// ── API helpers ───────────────────────────────────────────────────────────────
+async function api(method, path, body) {
+  const opts = { method, headers: {'Content-Type':'application/json'} };
+  if (body) opts.body = JSON.stringify(body);
+  const r = await fetch(path, opts);
+  if (!r.ok) { const t = await r.text(); throw new Error(t); }
+  return r.json();
+}
+
+// ── Bootstrap ─────────────────────────────────────────────────────────────────
+async function init() {
+  S.papers = await api('GET', '/api/papers');
+  renderPaperMenu();
+  paperSel.onchange = () => loadPaper(paperSel.value);
+  if (S.papers.length === 1) {
+    paperSel.value = S.papers[0].id;
+    loadPaper(S.papers[0].id);
+  }
+}
+
+function _remaining(p) { return p.n_total - p.n_approved - p.n_excluded; }
+
+// Split papers into "In progress" and "Completed" (every tooth approved/excluded).
+function renderPaperMenu() {
+  const inProg = S.papers.filter(p => _remaining(p) > 0);
+  const done   = S.papers.filter(p => _remaining(p) <= 0);
+  const opt = p => {
+    const rem = _remaining(p);
+    return `<option value="${p.id}">${p.id} (${rem > 0 ? rem + ' left' : 'done'})</option>`;
+  };
+  let html = '<option value="">— select paper —</option>';
+  if (inProg.length) html += `<optgroup label="In progress (${inProg.length})">${inProg.map(opt).join('')}</optgroup>`;
+  if (done.length)   html += `<optgroup label="Completed (${done.length})">${done.map(opt).join('')}</optgroup>`;
+  const cur = paperSel.value;
+  paperSel.innerHTML = html;
+  if (cur) paperSel.value = cur;
+}
+
+// Refresh paper counts (and the in-progress/completed split) after approve/exclude.
+async function refreshPaperMenu() {
+  try { S.papers = await api('GET', '/api/papers'); renderPaperMenu(); } catch (e) {}
+}
+
+async function loadPaper(id) {
+  if (!id) return;
+  S.paperId = id;
+  S.teeth = await api('GET', `/api/paper/${encodeURIComponent(id)}/teeth`);
+  // Load every plate in the paper for the gallery picker (cached per paper).
+  if (S.platesPaper !== id) {
+    try { S.plates = await api('GET', `/api/paper/${encodeURIComponent(id)}/plates`); }
+    catch(e) { S.plates = []; }
+    S.platesPaper = id;
+  }
+  S.idx = 0;
+  updateProgress();
+  if (S.teeth.length) loadTooth(0);
+}
+
+function updateProgress() {
+  const p = S.papers.find(p => p.id === S.paperId);
+  if (!p) return;
+  const done = p.n_approved + p.n_excluded;
+  const pct = p.n_total ? Math.round(100 * done / p.n_total) : 0;
+  progText.textContent = `Paper · tooth ${S.idx+1}/${S.teeth.length}`;
+  progBar.style.width = pct + '%';
+}
+
+// ── Tooth loading ─────────────────────────────────────────────────────────────
+async function loadTooth(idx) {
+  if (idx < 0 || idx >= S.teeth.length) return;
+  S.idx = idx;
+  const summary = S.teeth[idx];
+  S.tooth = await api('GET', `/api/tooth/${summary.Tooth_ID}`);
+  S.rotation = 0;
+  S.mirror   = S.tooth.meta_proposed_mirror === true || S.tooth.meta_proposed_mirror === 'True';
+  S.bbox     = null;
+  S.bboxDrawing = false;
+  S.pdfPage  = null;   // each tooth starts on its own plate page in PDF-page mode
+  S.activePlate = S.tooth.meta_figure_path || null;  // start on the tooth's own plate
+  renderAll();
+  // Enable draw mode by default on every tooth load (but not while reading the PDF
+  // page — that mode persists across teeth until the reviewer turns it off).
+  if (!S.drawMode && !S.pdfPageOn) toggleDraw();
+  updateProgress();
+  progText.textContent = `Paper · tooth ${idx+1}/${S.teeth.length}`;
+}
+
+function navNext() { if (S.idx < S.teeth.length-1) loadTooth(S.idx+1); }
+function navPrev() { if (S.idx > 0) loadTooth(S.idx-1); }
+
+// ── Render ────────────────────────────────────────────────────────────────────
+function renderAll() {
+  const t = S.tooth;
+  if (!t) return;
+
+  // Panels visible
+  $('plate-empty').style.display  = 'none';
+  $('plate-content').style.display = '';
+  $('crop-empty').style.display   = 'none';
+  $('crop-content').style.display  = '';
+  $('meta-empty').style.display   = 'none';
+  $('meta-content').style.display  = '';
+
+  renderPlate(t);
+  renderCrop(t);
+  renderMeta(t);
+  renderStatus(t);
+}
+
+function reviewUrl(p) {
+  return p ? '/review_data/' + p.replace(/^.*?review_data[\/\\]/, '') : '';
+}
+
+// True when the plate currently shown is the tooth's OWN plate (so the figure
+// boxes from get_tooth apply); false when the reviewer switched to another plate.
+function onOwnPlate() {
+  return S.tooth && S.activePlate === S.tooth.meta_figure_path;
+}
+
+function renderPlate(t) {
+  plateImg.onload = () => resizeCanvas();
+  renderGallery();
+  updateOverlayDisplay();
+}
+
+function renderGallery() {
+  const g = $('plate-gallery');
+  if (!g) return;
+  const plates = S.plates || [];
+  $('gallery-head').style.display = plates.length ? '' : 'none';
+  const expected = (S.tooth && S.tooth.meta_caption_label) || '';
+  g.innerHTML = '';
+  for (const p of plates) {
+    const isActive = p.path === S.activePlate;
+    const isExpected = expected && (p.figures || []).includes(expected);
+    const div = document.createElement('div');
+    div.className = 'plate-thumb' + (isActive ? ' active' : '') + (isExpected ? ' expected' : '');
+    div.title = p.label;
+    div.onclick = () => setActivePlate(p.path);
+    const img = document.createElement('img');
+    img.src = reviewUrl(p.path);
+    img.loading = 'lazy';
+    const lab = document.createElement('div');
+    lab.className = 'pt-label';
+    lab.textContent = p.label;
+    div.appendChild(img); div.appendChild(lab);
+    g.appendChild(div);
+  }
+}
+
+function setActivePlate(path) {
+  if (!path || path === S.activePlate) return;
+  S.activePlate = path;
+  S.bbox = null;
+  renderGallery();
+  updateOverlayDisplay();   // in page mode this re-fetches the chosen plate's PDF page
+  if (!S.pdfPageOn) {
+    if (!S.drawMode) toggleDraw();
+    toast('Now cropping from: ' + (S.plates.find(p => p.path === path)?.label || path));
+  } else {
+    toast('Showing PDF page for: ' + (S.plates.find(p => p.path === path)?.label || path));
+  }
+}
+
+function resizeCanvas() {
+  const rect = plateImg.getBoundingClientRect();
+  plateCanvas.width  = plateImg.clientWidth;
+  plateCanvas.height = plateImg.clientHeight;
+  plateCanvas.style.width  = plateImg.clientWidth  + 'px';
+  plateCanvas.style.height = plateImg.clientHeight + 'px';
+  redrawBbox();
+}
+
+function updateOverlayDisplay() {
+  const t = S.tooth;
+  if (!t) return;
+  if (S.pdfPageOn) { showPdfPage(); return; }   // full source page takes over the viewport
+  // The auto-crop overlay only matches the tooth's OWN plate; on any other plate
+  // show the raw image so the reviewer crops freely.
+  plateImg.onload = () => resizeCanvas();   // page mode may have cleared this
+  if (S.overlayOn && onOwnPlate() && t.meta_overlay_path) {
+    plateImg.src = reviewUrl(t.meta_overlay_path) + '?t=' + Date.now();  // regenerated on re-crop
+  } else {
+    plateImg.src = reviewUrl(S.activePlate || t.meta_figure_path);
+  }
+  $('overlay-btn').textContent = S.overlayOn ? 'overlay on' : 'overlay off';
+  $('overlay-btn').classList.toggle('active', S.overlayOn);
+}
+
+function toggleOverlay() {
+  S.overlayOn = !S.overlayOn;
+  updateOverlayDisplay();
+}
+
+// Show the full source-PDF page (with the caption) for the active plate, so the
+// reviewer can read the position wording in context. View-only.
+async function togglePdfPage() {
+  S.pdfPageOn = !S.pdfPageOn;
+  if (S.pdfPageOn) S.pdfPage = null;   // start on the figure's own page each time
+  $('pdfpage-btn').classList.toggle('active', S.pdfPageOn);
+  $('pdfpage-btn').textContent = S.pdfPageOn ? 'PDF page (on)' : 'PDF page';
+  if (S.pdfPageOn && S.drawMode) toggleDraw();      // no crop-drawing over a page
+  plateCanvas.style.display = S.pdfPageOn ? 'none' : 'block';
+  $('plate-wrap').classList.toggle('pdf-mode', S.pdfPageOn);
+  updateOverlayDisplay();
+}
+
+// Flip to the previous / next source page (the caption is often on a different
+// page than the plate). delta = -1 (prev) or +1 (next); clamped server-side.
+function pdfPageNav(delta) {
+  if (!S.pdfPageOn || S.pdfNPages == null) return;
+  const cur = S.pdfPage != null ? S.pdfPage : (S.pdfBasePage || 1);
+  const next = Math.min(Math.max(cur + delta, 1), S.pdfNPages);
+  if (next === cur) return;
+  S.pdfPage = next;
+  showPdfPage();
+}
+
+async function showPdfPage() {
+  const t = S.tooth;
+  if (!t) return;
+  plateImg.src = '';   // clear while loading
+  try {
+    const params = [];
+    if (S.activePlate) params.push('plate=' + encodeURIComponent(S.activePlate));
+    if (S.pdfPage != null) params.push('page=' + S.pdfPage);
+    const q = params.length ? ('?' + params.join('&')) : '';
+    const r = await api('GET', `/api/tooth/${t.Tooth_ID}/pdf_page${q}`);
+    plateImg.onload = () => {};   // no canvas resize needed in page mode
+    plateImg.src = reviewUrl(r.path);
+    S.pdfPage = r.page;
+    S.pdfBasePage = r.base_page;
+    S.pdfNPages = r.n_pages;
+    const atStart = r.page <= 1;
+    const atEnd = r.n_pages ? r.page >= r.n_pages : false;
+    const onFig = r.page === r.base_page;
+    $('bbox-hint').innerHTML =
+      `<button class="toggle-btn" onclick="pdfPageNav(-1)" ${atStart ? 'disabled' : ''}>◀ prev</button>` +
+      ` <b>page ${r.page}${r.n_pages ? ' / ' + r.n_pages : ''}</b> ` +
+      `<button class="toggle-btn" onclick="pdfPageNav(1)" ${atEnd ? 'disabled' : ''}>next ▶</button>` +
+      (onFig
+        ? ` &nbsp;— the plate is on this page. Flip pages to find the caption.`
+        : ` &nbsp;— plate is on page ${r.base_page}. ` +
+          `<a href="#" onclick="S.pdfPage=null;showPdfPage();return false;">back to plate page</a>`);
+  } catch (e) {
+    toast('PDF page unavailable: ' + e.message);
+    S.pdfPageOn = false;
+    $('pdfpage-btn').classList.remove('active');
+    $('pdfpage-btn').textContent = 'PDF page';
+    plateCanvas.style.display = 'block';
+    $('plate-wrap').classList.remove('pdf-mode');
+    updateOverlayDisplay();
+  }
+}
+
+function toggleFigures() {
+  S.showFigures = !S.showFigures;
+  $('figures-btn').textContent = S.showFigures ? 'figures on' : 'figures off';
+  $('figures-btn').classList.toggle('active', S.showFigures);
+  redrawBbox();
+}
+
+function renderCrop(t) {
+  if (t.meta_crop_path) {
+    // Cache-bust: a re-crop overwrites the same filename, so without a changing
+    // query string the browser keeps showing the stale (pre-recrop) image.
+    cropImg.src = reviewUrl(t.meta_crop_path) + '?t=' + Date.now();
+    cropImg.style.display = 'block';
+  } else {
+    cropImg.style.display = 'none';
+  }
+  applyTransformCSS();
+
+  // Condition badge
+  const condRow = $('condition-row');
+  if (t.meta_condition) {
+    const colors = {complete:'#4caf50',worn:'#ff9800',chipped:'#e05050',incomplete:'#e05050'};
+    const c = t.meta_condition;
+    condRow.innerHTML = `<span id="condition-badge" style="background:${colors[c]||'#555'};color:#fff">${c}</span>`;
+  } else {
+    condRow.innerHTML = '';
+  }
+}
+
+function applyTransformCSS() {
+  const scaleX = S.mirror ? -1 : 1;
+  cropImg.style.transform = `rotate(${S.rotation}deg) scaleX(${scaleX})`;
+}
+
+function adjustRot(delta) {
+  S.rotation += delta;   // unbounded — no wrap, so CSS transition never jumps
+  applyTransformCSS();
+  updateOrientSummary();
+}
+
+async function toggleMirror() {
+  S.mirror = !S.mirror;
+  $('btn-mirror').classList.toggle('active', S.mirror);
+  applyTransformCSS();
+  updateOrientSummary();
+  if (S.tooth) {
+    try {
+      await api('PATCH', `/api/tooth/${S.tooth.Tooth_ID}`, {
+        fields: {
+          meta_proposed_mirror: pyBool(S.mirror),
+          Mirrored: S.mirror ? 'Yes' : 'No',
+        }
+      });
+      S.tooth.meta_proposed_mirror = S.mirror;
+      S.tooth.Mirrored = S.mirror ? 'Yes' : 'No';
+      renderMeta(S.tooth);
+    } catch(e) { toast('Mirror save failed: ' + e.message); }
+  }
+}
+
+function updateOrientSummary() {
+  const displayDeg = ((S.rotation % 360) + 360) % 360;
+  orientSum.textContent = `rotation ${displayDeg}° · ${S.mirror ? 'mirrored' : 'no mirror'}`;
+}
+
+// ── Metadata form ─────────────────────────────────────────────────────────────
+const FIELDS = [
+  ['Species','Species',true],['Specimen','Specimen',false],
+  ['PBDB_occurrence','PBDB occurrence',false],['Number','Number',false],
+  ['Position','Position',false],
+  ['Jaw','Jaw',false,'select',['','upper','lower']],
+  ['Side','Side',false,'select',['','left','right']],
+  ['Sex','Sex',false],['Body_length','Body length (mm)',false],
+  ['Length_type','Length type',false],
+  ['View','View',false,'select',['','labial','lingual','anterior','posterior']],
+  ['Mirrored','Mirrored',false,'select',['','Yes','No']],
+  ['Reference','Reference',true],['Figure','Figure',true],['Notes','Notes',false,'textarea'],
+];
+
+const CONF_FIELDS = [
+  'Species','Specimen','PBDB_occurrence','Number','Position',
+  'Jaw','Side','Sex','Body_length','Length_type','View','Mirrored',
+  'Reference','Figure','Notes',
+];
+
+function renderMeta(t) {
+  const el = $('meta-content');
+  let html = '';
+
+  // Banners
+  if (t.meta_needs_supervisor) {
+    html += `<div id="supervisor-banner">SUPERVISOR: ${esc(t.meta_supervisor_reason||'flagged')}</div>`;
+  }
+  if (t.meta_drawing_only) {
+    html += `<div id="drawing-banner">✎ LINE DRAWING ONLY — verify with supervisor</div>`;
+  }
+
+  html += '<div class="meta-section"><h3>Tooth fields</h3>';
+  for (const [key, label, required, type, opts] of FIELDS) {
+    const val = t[key] != null ? t[key] : '';
+    const confKey = 'meta_conf_' + key;
+    const conf = t[confKey] || '';
+    const dotClass = conf ? `conf-dot conf-${conf}` : 'conf-dot';
+    const requiredStar = required ? '<span style="color:var(--red)">*</span> ' : '';
+    html += `<div class="field-row">
+      <label>${requiredStar}${esc(label)}<span class="${dotClass}" title="${esc(conf)}"></span></label>`;
+    if (type === 'select') {
+      html += `<select data-key="${key}" onchange="patchField('${key}',this.value)">` +
+        opts.map(o => `<option value="${esc(o)}"${o===val?' selected':''}>${esc(o)||'—'}</option>`).join('') +
+        '</select>';
+    } else if (type === 'textarea') {
+      html += `<textarea data-key="${key}" rows="2" onchange="patchField('${key}',this.value)">${esc(val)}</textarea>`;
+    } else {
+      html += `<input data-key="${key}" value="${esc(val)}" onchange="patchField('${key}',this.value)">`;
+    }
+    html += '</div>';
+  }
+  html += '</div>';
+
+  // Occurrence candidates
+  if (t.occurrence_candidates && t.occurrence_candidates.length) {
+    html += '<div class="meta-section"><h3>PBDB candidates</h3>';
+    for (const c of t.occurrence_candidates) {
+      const occ = c.occurrence_no || '?';
+      const name = c.identified_name || c.taxon_name || '?';
+      const score = c.match_score != null ? (c.match_score*100).toFixed(0)+'%' : '';
+      const loc = c.collection_name || '';
+      html += `<div class="occ-item" onclick="pickOccurrence('${occ}')">
+        <span class="occ-score">${score}</span>
+        <span class="occ-name"> ${esc(name)}</span><br>
+        <span class="occ-detail">occ #${occ} · ${esc(loc)}</span>
+      </div>`;
+    }
+    html += '</div>';
+  }
+
+  el.innerHTML = html;
+}
+
+function esc(s) {
+  return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+let _saveTimer;
+function flashSaved() {
+  const el = $('save-indicator');
+  el.style.opacity = '1';
+  clearTimeout(_saveTimer);
+  _saveTimer = setTimeout(() => { el.style.opacity = '0'; }, 1800);
+}
+
+async function patchField(key, value) {
+  if (!S.tooth) return;
+  try {
+    await api('PATCH', `/api/tooth/${S.tooth.Tooth_ID}`, { fields: { [key]: value } });
+    S.tooth[key] = value;
+    flashSaved();
+  } catch(e) { toast('Save failed: ' + e.message); }
+}
+
+async function pickOccurrence(occNo) {
+  if (!S.tooth) return;
+  await patchField('PBDB_occurrence', occNo);
+  toast(`PBDB occurrence set to ${occNo}`);
+  // Re-render occurrence section with selection highlighted
+  document.querySelectorAll('.occ-item').forEach(el => {
+    el.classList.toggle('selected', el.textContent.includes('#' + occNo));
+  });
+}
+
+// ── Status ────────────────────────────────────────────────────────────────────
+function renderStatus(t) {
+  const colors = {approved:'var(--green)',excluded:'var(--red)',supervisor:'var(--orange)',pending:'var(--text-dim)',committed:'var(--blue)'};
+  let label = 'pending', color = colors.pending;
+  if (t.meta_committed===true||t.meta_committed==='True') { label='committed'; color=colors.committed; }
+  else if (t.meta_approved===true||t.meta_approved==='True') { label='approved'; color=colors.approved; }
+  else if (t.meta_excluded===true||t.meta_excluded==='True') { label='excluded'; color=colors.excluded; }
+  else if (t.meta_needs_supervisor===true||t.meta_needs_supervisor==='True') { label='supervisor'; color=colors.supervisor; }
+
+  statusText.innerHTML = `<span id="status-badge" style="background:${color}20;border:1px solid ${color};color:${color}">${label}</span>`;
+
+  const approved   = t.meta_approved===true  || t.meta_approved==='True';
+  const excluded   = t.meta_excluded===true  || t.meta_excluded==='True';
+  const committed  = t.meta_committed===true || t.meta_committed==='True';
+
+  $('btn-approve').disabled = committed;
+  $('btn-exclude').disabled = committed;
+  $('btn-sup').textContent  = (t.meta_needs_supervisor===true||t.meta_needs_supervisor==='True')
+    ? 'Un-flag ⬛' : 'Supervisor S';
+  $('btn-recrop').style.display = S.bbox ? 'inline-block' : 'none';
+}
+
+// ── Actions ────────────────────────────────────────────────────────────────────
+async function doApprove() {
+  if (!S.tooth) return;
+  const t = S.tooth;
+  try {
+    await api('POST', `/api/tooth/${t.Tooth_ID}/approve`, {
+      rotation_deg: S.rotation,
+      mirror: S.mirror,
+    });
+    toast('Approved');
+    // Refresh summary — approving overrides a prior exclusion.
+    S.teeth[S.idx].meta_approved = true;
+    S.teeth[S.idx].meta_excluded = false;
+    await loadTooth(S.idx);
+    refreshPaperMenu();   // moves the paper to "Completed" once every tooth is done
+    // Auto-advance if not last
+    if (S.idx < S.teeth.length - 1) setTimeout(() => loadTooth(S.idx + 1), 500);
+  } catch(e) { toast('Approve failed: ' + e.message); }
+}
+
+async function doExclude() {
+  if (!S.tooth) return;
+  try {
+    await api('POST', `/api/tooth/${S.tooth.Tooth_ID}/exclude`, { reason: '' });
+    toast('Excluded');
+    // Excluding overrides a prior approval.
+    S.teeth[S.idx].meta_excluded = true;
+    S.teeth[S.idx].meta_approved = false;
+    refreshPaperMenu();   // moves the paper to "Completed" once every tooth is done
+    if (S.idx < S.teeth.length - 1) setTimeout(() => loadTooth(S.idx + 1), 300);
+    else await loadTooth(S.idx);
+  } catch(e) { toast('Exclude failed: ' + e.message); }
+}
+
+async function doSupervisor() {
+  if (!S.tooth) return;
+  const current = S.tooth.meta_needs_supervisor === true || S.tooth.meta_needs_supervisor === 'True';
+  try {
+    await api('PATCH', `/api/tooth/${S.tooth.Tooth_ID}`, {
+      fields: { meta_needs_supervisor: pyBool(!current) }
+    });
+    S.tooth.meta_needs_supervisor = !current;
+    toast(current ? 'Supervisor flag removed' : 'Flagged for supervisor');
+    renderStatus(S.tooth);
+  } catch(e) { toast('Failed: ' + e.message); }
+}
+
+async function doRecrop() {
+  if (!S.tooth || !S.bbox) return;
+  try {
+    const origW = S.tooth._plate_original_w || 1;
+    const dispW = plateImg.clientWidth;
+    const result = await api('POST', `/api/tooth/${S.tooth.Tooth_ID}/recrop`, {
+      x: S.bbox.x, y: S.bbox.y, w: S.bbox.w, h: S.bbox.h,
+      display_width: dispW,
+      plate_path: S.activePlate,
+    });
+    toast('Re-cropped');
+    S.bbox = null;
+    S.tooth = await api('GET', `/api/tooth/${S.tooth.Tooth_ID}`);
+    S.rotation = 0;
+    S.mirror   = S.tooth.meta_proposed_mirror === true || S.tooth.meta_proposed_mirror === 'True';
+    renderAll();
+  } catch(e) { toast('Re-crop failed: ' + e.message); }
+}
+
+// ── Bbox drawing on canvas ────────────────────────────────────────────────────
+function toggleDraw() {
+  S.drawMode = !S.drawMode;
+  if (S.drawMode && S.pdfPageOn) togglePdfPage();   // can't draw over the PDF page — leave page mode
+  plateCanvas.style.pointerEvents = S.drawMode ? 'auto' : 'none';
+  plateCanvas.style.cursor = S.drawMode ? 'crosshair' : 'default';
+  $('draw-btn').classList.toggle('active', S.drawMode);
+  $('bbox-hint').textContent = S.drawMode
+    ? 'Drag to draw a crop box. Press Esc to cancel.'
+    : 'Drag on plate to set a manual crop box, then click "Re-crop".';
+}
+
+plateCanvas.addEventListener('mousedown', e => {
+  if (!S.drawMode) return;
+  const r = plateCanvas.getBoundingClientRect();
+  S.bboxStart = { x: e.clientX - r.left, y: e.clientY - r.top };
+  S.bboxDrawing = true;
+});
+
+plateCanvas.addEventListener('mousemove', e => {
+  if (!S.bboxDrawing || !S.bboxStart) return;
+  const r = plateCanvas.getBoundingClientRect();
+  const cur = { x: e.clientX - r.left, y: e.clientY - r.top };
+  const bx = Math.min(S.bboxStart.x, cur.x), by = Math.min(S.bboxStart.y, cur.y);
+  const bw = Math.abs(cur.x - S.bboxStart.x), bh = Math.abs(cur.y - S.bboxStart.y);
+  renderCanvas({ x: bx, y: by, w: bw, h: bh });
+});
+
+plateCanvas.addEventListener('mouseup', e => {
+  if (!S.bboxDrawing || !S.bboxStart) return;
+  S.bboxDrawing = false;
+  const r = plateCanvas.getBoundingClientRect();
+  const ex = e.clientX - r.left, ey = e.clientY - r.top;
+  S.bbox = {
+    x: Math.min(S.bboxStart.x, ex),
+    y: Math.min(S.bboxStart.y, ey),
+    w: Math.abs(ex - S.bboxStart.x),
+    h: Math.abs(ey - S.bboxStart.y),
+  };
+  if (S.bbox.w < 5 || S.bbox.h < 5) { S.bbox = null; renderCanvas(); return; }
+  renderCanvas();
+  toggleDraw();
+  $('btn-recrop').style.display = 'inline-block';
+  toast('Bbox drawn — click Re-crop to apply');
+});
+
+function drawRect(x, y, w, h) {
+  const ctx = plateCanvas.getContext('2d');
+  ctx.strokeStyle = '#e8a020';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 3]);
+  ctx.strokeRect(x, y, w, h);
+  ctx.fillStyle = 'rgba(232,160,32,0.1)';
+  ctx.fillRect(x, y, w, h);
+  ctx.setLineDash([]);
+}
+
+function clearCanvas() {
+  const ctx = plateCanvas.getContext('2d');
+  ctx.clearRect(0, 0, plateCanvas.width, plateCanvas.height);
+}
+
+// Draw every figure on this plate (box + figure number), so the reviewer can see
+// which region is which figure and crop the correct one — the current tooth is
+// highlighted; others are dashed. Coords come in original plate pixels.
+function drawPlateFigures() {
+  const t = S.tooth;
+  if (!t || !t.plate_figures || !t._plate_original_w) return;
+  if (!onOwnPlate()) return;   // figure boxes belong to the tooth's own plate only
+  const sx = plateImg.clientWidth  / t._plate_original_w;
+  const sy = plateImg.clientHeight / t._plate_original_h;
+  const ctx = plateCanvas.getContext('2d');
+  ctx.save();
+  ctx.font = 'bold 12px system-ui, sans-serif';
+  for (const f of t.plate_figures) {
+    if (!f.bbox) continue;
+    const x = f.bbox[0]*sx, y = f.bbox[1]*sy, w = f.bbox[2]*sx, h = f.bbox[3]*sy;
+    const cur = f.is_current;
+    ctx.setLineDash(cur ? [] : [4, 3]);
+    ctx.lineWidth = cur ? 3 : 1.5;
+    ctx.strokeStyle = cur ? '#4fc3f7' : (f.needs_manual ? 'rgba(232,90,90,0.9)' : 'rgba(120,200,120,0.95)');
+    ctx.strokeRect(x, y, w, h);
+    const label = f.figure || f.caption_label || ('#' + f.tooth_id);
+    ctx.setLineDash([]);
+    const tw = ctx.measureText(label).width + 8;
+    ctx.fillStyle = cur ? '#4fc3f7' : (f.needs_manual ? 'rgba(200,60,60,0.95)' : 'rgba(50,120,50,0.95)');
+    const ly = y > 15 ? y - 15 : y + 1;
+    ctx.fillRect(x, ly, tw, 15);
+    ctx.fillStyle = '#fff';
+    ctx.fillText(label, x + 4, ly + 12);
+  }
+  ctx.restore();
+}
+
+// Single render pass: figures underneath, then the in-progress / saved crop box.
+function renderCanvas(tempBox) {
+  clearCanvas();
+  if (S.showFigures) drawPlateFigures();
+  const b = tempBox || S.bbox;
+  if (b) drawRect(b.x, b.y, b.w, b.h);
+}
+
+function redrawBbox() { renderCanvas(); }
+
+// ── Keyboard ──────────────────────────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  // Don't intercept when an input/select/textarea is focused
+  const tag = document.activeElement?.tagName;
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') {
+    if (e.key === 'Escape') document.activeElement.blur();
+    return;
+  }
+  switch(e.key) {
+    case 'ArrowLeft':  e.preventDefault(); navPrev(); break;
+    case 'ArrowRight': e.preventDefault(); navNext(); break;
+    case 'Enter':      e.preventDefault(); doApprove(); break;
+    case 'e': case 'E': doExclude(); break;
+    case 's': case 'S': doSupervisor(); break;
+    case 'm': case 'M': toggleMirror(); break;
+    case 'r': case 'R': adjustRot(90); break;
+    case 'b': case 'B': toggleOverlay(); break;
+    case 'd': case 'D': toggleDraw(); break;
+    case '?': openModal(); break;
+    case 'Escape':
+      if ($('modal-overlay').classList.contains('open')) { closeModal(); break; }
+      if (S.drawMode) { toggleDraw(); S.bbox=null; clearCanvas(); $('btn-recrop').style.display='none'; }
+      break;
+  }
+});
+
+// ── Canvas resize observer ────────────────────────────────────────────────────
+plateImg.addEventListener('load', resizeCanvas);
+new ResizeObserver(resizeCanvas).observe(plateImg);
+
+// ── SSE live updates ─────────────────────────────────────────────────────────
+let _pendingNewPapers = [];  // papers ready but not yet loaded into dropdown
+
+function startSSE() {
+  const es = new EventSource('/api/events');
+
+  es.addEventListener('paper_ready', e => {
+    const p = JSON.parse(e.data);
+    _pendingNewPapers.push(p);
+    _showNewPapersBadge();
+    // Add to paper select if not already there
+    if (!Array.from(paperSel.options).some(o => o.value === p.paper_id)) {
+      const opt = document.createElement('option');
+      opt.value = p.paper_id;
+      opt.textContent = `${p.paper_id} (new)`;
+      paperSel.appendChild(opt);
+      // Refresh papers list in background so counts are accurate
+      api('GET', '/api/papers').then(papers => {
+        S.papers = papers;
+        // Update the option text with real counts without disrupting current selection
+        papers.forEach(paper => {
+          const o = Array.from(paperSel.options).find(o => o.value === paper.id);
+          if (o) o.textContent = `${paper.id} (${paper.n_total})`;
+        });
+      }).catch(() => {});
+    }
+  });
+
+  es.addEventListener('ingest_progress', e => {
+    const d = JSON.parse(e.data);
+    const parts = d.ingesting.map(p => {
+      const pct = p.n_teeth > 0 ? Math.round(100 * p.n_done / p.n_teeth) : 0;
+      return `${p.filename.replace('.pdf','')} ${pct}%`;
+    });
+    $('worker-status').textContent = parts.length
+      ? `ingesting: ${parts.join(' · ')}`
+      : '';
+  });
+
+  es.onerror = () => {
+    // SSE disconnected — clear progress indicator, retry is automatic
+    $('worker-status').textContent = '';
+  };
+}
+
+function _showNewPapersBadge() {
+  const badge = $('new-papers-badge');
+  badge.textContent = `${_pendingNewPapers.length} new paper${_pendingNewPapers.length !== 1 ? 's' : ''} ready`;
+  badge.classList.add('visible');
+}
+
+function dismissNewPapers() {
+  _pendingNewPapers = [];
+  $('new-papers-badge').classList.remove('visible');
+}
+
+// ── Results view ─────────────────────────────────────────────────────────────
+let _allRows = [];
+let _resFilter = 'all';
+let _resSort = { col: 'Tooth_ID', asc: true };
+
+async function showResults() {
+  _allRows = await api('GET', '/api/all');
+  $('results-overlay').classList.add('open');
+  renderResults();
+}
+
+function hideResults() {
+  $('results-overlay').classList.remove('open');
+}
+
+function setFilter(f) {
+  _resFilter = f;
+  document.querySelectorAll('#results-bar .filter-btn').forEach(b =>
+    b.classList.toggle('active', b.dataset.filter === f));
+  renderResults();
+}
+
+function sortResults(col) {
+  if (_resSort.col === col) _resSort.asc = !_resSort.asc;
+  else { _resSort.col = col; _resSort.asc = true; }
+  renderResults();
+}
+
+function _rowStatus(r) {
+  if (r.meta_excluded)         return 'excluded';
+  if (r.meta_approved)         return 'approved';
+  if (r.meta_needs_supervisor) return 'supervisor';
+  return 'pending';
+}
+
+function renderResults() {
+  let rows = _allRows.slice();
+
+  // Filter
+  if (_resFilter !== 'all') {
+    rows = rows.filter(r => _rowStatus(r) === _resFilter);
+  }
+
+  // Sort
+  const col = _resSort.col;
+  rows.sort((a, b) => {
+    let va = col === '_status' ? _rowStatus(a) : (a[col] ?? '');
+    let vb = col === '_status' ? _rowStatus(b) : (b[col] ?? '');
+    if (col === 'Tooth_ID') { va = +va; vb = +vb; }
+    if (va < vb) return _resSort.asc ? -1 :  1;
+    if (va > vb) return _resSort.asc ?  1 : -1;
+    return 0;
+  });
+
+  $('results-count').textContent = `${rows.length} row${rows.length !== 1 ? 's' : ''}`;
+
+  const esc = s => (s ?? '').toString().replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+  const badgeClass = { approved:'res-approved', excluded:'res-excluded', supervisor:'res-supervisor', pending:'res-pending' };
+  const paperName = p => p ? p.replace(/^.*[\/\\]/, '').replace(/\.pdf$/i, '') : '';
+
+  $('results-tbody').innerHTML = rows.map(r => {
+    const st = _rowStatus(r);
+    const label = st === 'excluded' && r.meta_exclusion_reason
+      ? `excl: ${r.meta_exclusion_reason}` : st;
+    return `<tr>
+      <td>${esc(r.Tooth_ID)}</td>
+      <td>${esc(paperName(r.meta_source_pdf))}</td>
+      <td class="wrap">${esc(r.Species)}</td>
+      <td>${esc(r.Figure)}</td>
+      <td>${esc(r.View)}</td>
+      <td>${esc(r.Jaw)}</td>
+      <td>${esc(r.Side)}</td>
+      <td>${esc(r.Position)}</td>
+      <td>${esc(r.Specimen)}</td>
+      <td>${esc(r.Reference)}</td>
+      <td class="wrap">${esc(r.Notes)}</td>
+      <td><span class="res-badge ${badgeClass[st]}">${esc(label)}</span></td>
+    </tr>`;
+  }).join('');
+}
+
+// Close results with Escape
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && $('results-overlay').classList.contains('open')) {
+    hideResults();
+  }
+});
+
+// ── Boot ──────────────────────────────────────────────────────────────────────
+init().catch(e => console.error('Init failed:', e));
+startSSE();
+</script>
+</body>
+</html>

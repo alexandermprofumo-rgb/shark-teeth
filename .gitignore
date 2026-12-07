@@ -1,0 +1,17 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+papers/
+review_data/
+test_materials/
+exports/
+queue.db*
+queue.csv
+review_queue*.csv
+vision_cache.db
+*.log
+*.out
+.ruff_cache/

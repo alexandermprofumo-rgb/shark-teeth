@@ -1,0 +1,24 @@
+# Versions the test suite was run with (Python 3.13).
+google-genai==2.9.0
+google-api-python-client==2.197.0
+google-auth-httplib2==0.4.0
+google-auth-oauthlib==1.4.0
+opencv-python==4.13.0.92
+numpy==2.5.0
+rapidfuzz==3.14.5
+PyMuPDF==1.27.2.3
+pydantic==2.13.4
+python-dotenv==1.2.2
+httpx==0.28.1
+fastapi==0.138.0
+uvicorn==0.49.0
+pytest==9.1.1
+
+# validate/ toolkit
+scipy==1.18.0
+pandas==3.0.3
+pingouin==0.6.1
+ImageHash==4.3.2
+pillow==12.2.0
+
+# Scanned PDFs only (also needs the tesseract binary): pytesseract
