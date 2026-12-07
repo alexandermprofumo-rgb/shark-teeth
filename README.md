@@ -6,7 +6,7 @@ I developed a semi-automated pipeline that extracts tooth images and metadata fr
 
 **Interactive demonstration:** [Fourier reconstruction of shark tooth outlines](https://alexandermprofumo-rgb.github.io/research-demos/shark-teeth/)
 
-*(Figure: synthetic tooth outline and its elliptic Fourier fits at 3, 8 and 20 harmonics, `docs/efd_synthetic.png`)*
+![Synthetic tooth outline and its elliptic Fourier fits at 3, 8 and 20 harmonics](docs/efd_synthetic.png)
 
 The figure uses a synthetic tooth to demonstrate the pipeline's contour extraction and Kuhl–Giardina elliptic Fourier coefficients, with reconstructions at 3, 8 and 20 harmonics. No lab data are used. Regenerate the figure with `PYTHONPATH=src python docs/make_figure.py`.
 
